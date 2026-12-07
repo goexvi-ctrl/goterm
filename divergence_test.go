@@ -17,8 +17,10 @@ import (
 //
 // The goal is a report, not a pass/fail gate: govi is a work in progress and is
 // expected to differ in places.  Confirmed, reproducible divergences are
-// curated into GOTERM_DIVERGENCES.md in the govi source tree
-// (/Users/claude/src/nvi/govi), the single divergence catalog.
+// curated into NVI_OPERATIONS_DIVERGENCES.md in the govi source tree
+// (/Users/claude/src/govi), the single divergence catalog. The "#NN" numbers
+// in these comments refer to the older catalog,
+// govi/historical/GOTERM_DIVERGENCES.md.
 
 const (
 	goviPath = "/Users/claude/bin/govi"

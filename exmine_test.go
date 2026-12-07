@@ -3,7 +3,7 @@ package goterm
 import "testing"
 
 // exmine_test.go is the standing battery for the 2026-06-28 ex-mode-focused mining
-// wave (catalog GOTERM_DIVERGENCES.md, findings #17-33). Each OPEN case reports
+// wave (catalog govi/historical/GOTERM_DIVERGENCES.md, findings #17-33). Each OPEN case reports
 // DIVERGE now and should flip to `match` when govi is fixed; the matched cases are
 // regression guards for ex behavior that already agrees with nvi. These use the
 // burst divCase model (runDivCase); cursor-only/display/stepwise findings (#25,

@@ -1,7 +1,7 @@
 package goterm
 
 // Verification harness for the NVI_CORRECTNESS_FIXES.md review (see
-// nvi/govi/NVI_CORRECTNESS_REVIEW.md). It drives THREE editors on identical
+// govi/historical/NVI_CORRECTNESS_REVIEW.md). It drives THREE editors on identical
 // input and reports each result:
 //   old-nvi  /opt/homebrew/bin/nvi          -- nvi 1.81.6, BUGGY for post-1.81.6 fixes
 //   fix-nvi  nvi/build.unix/vi (the oracle) -- FIXED nvi; the correct reference
