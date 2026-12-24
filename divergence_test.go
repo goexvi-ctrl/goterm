@@ -22,11 +22,6 @@ import (
 // in these comments refer to the older catalog,
 // govi/historical/GOTERM_DIVERGENCES.md.
 
-const (
-	goviPath = "/Users/claude/bin/govi"
-	nviPath  = "/Users/claude/src/nvi/build.unix/vi"
-)
-
 // writeLines writes lines (newline-terminated) to a temp file and returns its
 // path.
 func writeLines(t *testing.T, lines []string) string {

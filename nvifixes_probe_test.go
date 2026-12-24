@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-const oraclePath = "/Users/claude/src/nvi/build.unix/vi" // FIXED nvi oracle
+var oraclePath = nviPath // FIXED nvi oracle
 
 type threeCase struct {
 	issue string

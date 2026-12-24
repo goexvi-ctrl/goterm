@@ -13,6 +13,7 @@ type ptySession struct {
 	cmd  *exec.Cmd
 	ptmx *os.File
 	stop chan struct{}
+	done chan struct{} // closed once the application has exited and been reaped
 }
 
 // Start launches name (with args) on a new pseudo-terminal sized to the terminal
@@ -28,7 +29,8 @@ func (t *Term) Start(name string, args ...string) error {
 	// Advertise the emulator's own terminal type: the ansi terminfo (the
 	// sequence set this emulator implements) plus smcup/rmcup, so applications
 	// exercise their alternate-screen handling too (see terminfo.go).
-	cmd.Env = append(os.Environ(), terminfoEnv()...)
+	cmd.Env = append(append(os.Environ(), terminfoEnv()...), t.Env...)
+	cmd.Dir = t.Dir
 	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{
 		Rows: uint16(t.Primary.Rows),
 		Cols: uint16(t.Primary.Cols),
@@ -37,11 +39,16 @@ func (t *Term) Start(name string, args ...string) error {
 		return err
 	}
 	stop := make(chan struct{})
-	t.pty = &ptySession{cmd: cmd, ptmx: ptmx, stop: stop}
+	done := make(chan struct{})
+	t.pty = &ptySession{cmd: cmd, ptmx: ptmx, stop: stop, done: done}
 	t.touch() // so WaitQuiet does not read as settled before output arrives
 
 	go t.pumpOutput(ptmx)
 	go t.forwardInput(ptmx, stop)
+	go func() {
+		cmd.Wait()
+		close(done)
+	}()
 	return nil
 }
 
@@ -52,6 +59,7 @@ func (t *Term) pumpOutput(ptmx *os.File) {
 	for {
 		n, err := ptmx.Read(buf)
 		if n > 0 {
+			t.keepRaw(buf[:n])
 			t.Write(buf[:n])
 		}
 		if err != nil {
@@ -85,7 +93,7 @@ func (t *Term) Close() error {
 	p.ptmx.Close()
 	if p.cmd.Process != nil {
 		p.cmd.Process.Kill()
-		p.cmd.Wait()
+		<-p.done
 	}
 	return nil
 }

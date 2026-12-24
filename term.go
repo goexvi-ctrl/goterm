@@ -37,6 +37,12 @@ type Term struct {
 	// go through Send so the blocking policy lives in one place.
 	Out chan []byte
 
+	Env []string // extra environment for Start, after the inherited one
+	Dir string   // working directory for Start; "" is the current one
+
+	raw   []byte // the last rawKeep bytes the application wrote (see RawTail)
+	rawMu sync.Mutex
+
 	mu  sync.Mutex  // guards Write and screen reads while an application runs on the PTY
 	pty *ptySession // the running application, if any (see Start)
 	// lastActivity is the UnixNano of the most recent Write or Send, for

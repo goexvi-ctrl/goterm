@@ -89,8 +89,8 @@ func TestRecoveryDirIsolated(t *testing.T) {
 	}
 
 	editors := []struct{ name, path string }{
-		{"govi", "/Users/claude/bin/govi"},
-		{"nvi", "/Users/claude/src/nvi/build.unix/vi"},
+		{"govi", goviPath},
+		{"nvi", nviPath},
 	}
 	for _, e := range editors {
 		t.Run(e.name, func(t *testing.T) {
