@@ -339,7 +339,8 @@ func (s *Screen) put(r rune) {
 // back over a wide continuation cell to reach its lead.  With nothing before the
 // cursor the mark is dropped.
 func (s *Screen) combine(r rune) {
-	col := s.Col - 1
+	// A wide glyph in the last column leaves the cursor past the edge.
+	col := min(s.Col, s.Cols) - 1
 	if col < 0 {
 		return
 	}

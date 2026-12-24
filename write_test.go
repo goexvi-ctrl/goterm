@@ -395,6 +395,16 @@ func TestWriteCombiningOnWide(t *testing.T) {
 	}
 }
 
+// A wide glyph that does not fit leaves the cursor past the edge; a mark or
+// joiner after it goes on the glyph and does not run off the line.
+func TestWriteCombiningOnClippedWide(t *testing.T) {
+	tm := New(2, 1)
+	tm.Write([]byte("世\u0301"))
+	if got := tm.Current.Lines[tm.Current.Row][0].Value; got != "世\u0301" {
+		t.Errorf("cell value = %q, want %q", got, "世\u0301")
+	}
+}
+
 func TestWriteScrollsAtBottom(t *testing.T) {
 	tm := New(2, 3)
 	// Three CRLF-separated lines on a 2-row screen scroll the first one off.
