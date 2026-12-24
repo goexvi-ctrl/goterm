@@ -92,8 +92,11 @@ type Screen struct {
 	// rep, so ncurses compresses runs of an identical character this way.
 	lastGraphic rune
 
+	// The scrolling region (DECSTBM) is rows top through bottom-1. bottom is 0
+	// while the region is the whole screen, as in a zero Screen. See region.
+	top, bottom int
+
 	term *Term // owning terminal, if any (set by New); nil for a standalone screen
-	// TODO: Add scrolling regions
 }
 
 // A Line is a single row of Cells
@@ -231,46 +234,52 @@ func (s *Screen) fill(r, c0, c1 int) {
 	}
 }
 
-// scrollUp moves the screen contents up by n rows, discarding the top n rows
-// and blanking n new rows at the bottom.  The cursor is not moved.
+// region returns the first and last row of the scrolling region.
+func (s *Screen) region() (top, last int) {
+	if s.bottom == 0 || s.bottom > s.Rows || s.top >= s.bottom {
+		return 0, s.Rows - 1
+	}
+	return s.top, s.bottom - 1
+}
+
+// setRegion makes the 1-based rows top through bottom the scrolling region and
+// moves the cursor home. A region of fewer than two rows is ignored.
+func (s *Screen) setRegion(top, bottom int) {
+	if bottom == 0 || bottom > s.Rows {
+		bottom = s.Rows
+	}
+	if top < 1 {
+		top = 1
+	}
+	if top >= bottom {
+		return
+	}
+	s.top, s.bottom = top-1, bottom
+	s.Row, s.Col = 0, 0
+}
+
+// scrollUp moves the contents of the scrolling region up by n rows, discarding
+// the top n rows and blanking n new rows at the bottom.  The cursor is not
+// moved.
 func (s *Screen) scrollUp(n int) {
-	if n <= 0 {
-		return
-	}
-	if n > s.Rows {
-		n = s.Rows
-	}
-	for r := 0; r < s.Rows-n; r++ {
-		copy(s.Lines[r], s.Lines[r+n])
-	}
-	for r := s.Rows - n; r < s.Rows; r++ {
-		s.fill(r, 0, s.Cols-1)
-	}
+	top, _ := s.region()
+	s.deleteLines(top, n)
 }
 
-// scrollDown moves the screen contents down by n rows, discarding the bottom n
-// rows and blanking n new rows at the top.  The cursor is not moved.
+// scrollDown moves the contents of the scrolling region down by n rows,
+// discarding the bottom n rows and blanking n new rows at the top.  The cursor
+// is not moved.
 func (s *Screen) scrollDown(n int) {
-	if n <= 0 {
-		return
-	}
-	if n > s.Rows {
-		n = s.Rows
-	}
-	for r := s.Rows - 1; r >= n; r-- {
-		copy(s.Lines[r], s.Lines[r-n])
-	}
-	for r := 0; r < n; r++ {
-		s.fill(r, 0, s.Cols-1)
-	}
+	top, _ := s.region()
+	s.insertLines(top, n)
 }
 
-// index moves the cursor down one line, scrolling the screen up when it is
-// already on the last line.
+// index moves the cursor down one line, scrolling the region up when it is
+// already on the region's last line.
 func (s *Screen) index() {
-	if s.Row >= s.Rows-1 {
+	if _, last := s.region(); s.Row == last {
 		s.scrollUp(1)
-	} else {
+	} else if s.Row < s.Rows-1 {
 		s.Row++
 	}
 }
@@ -351,15 +360,15 @@ func (s *Screen) combine(r rune) {
 }
 
 // insertLines inserts n blank lines at row "at", pushing that row and those
-// below it down; lines pushed past the bottom are discarded.
+// below it down; lines pushed past the bottom of the scrolling region are
+// discarded.  A row outside the region is left alone.
 func (s *Screen) insertLines(at, n int) {
-	if at < 0 || at >= s.Rows || n <= 0 {
+	top, last := s.region()
+	if at < top || at > last || n <= 0 {
 		return
 	}
-	if n > s.Rows-at {
-		n = s.Rows - at
-	}
-	for r := s.Rows - 1; r >= at+n; r-- {
+	n = min(n, last+1-at)
+	for r := last; r >= at+n; r-- {
 		copy(s.Lines[r], s.Lines[r-n])
 	}
 	for r := at; r < at+n; r++ {
@@ -368,18 +377,18 @@ func (s *Screen) insertLines(at, n int) {
 }
 
 // deleteLines deletes n lines starting at row "at", pulling the lines below up
-// and blanking n lines at the bottom.
+// and blanking n lines at the bottom of the scrolling region.  A row outside
+// the region is left alone.
 func (s *Screen) deleteLines(at, n int) {
-	if at < 0 || at >= s.Rows || n <= 0 {
+	top, last := s.region()
+	if at < top || at > last || n <= 0 {
 		return
 	}
-	if n > s.Rows-at {
-		n = s.Rows - at
-	}
-	for r := at; r < s.Rows-n; r++ {
+	n = min(n, last+1-at)
+	for r := at; r <= last-n; r++ {
 		copy(s.Lines[r], s.Lines[r+n])
 	}
-	for r := s.Rows - n; r < s.Rows; r++ {
+	for r := last - n + 1; r <= last; r++ {
 		s.fill(r, 0, s.Cols-1)
 	}
 }
@@ -700,15 +709,23 @@ var funcMap = map[ansi.Name]func(*Screen, Params){
 	ansi.SD:  func(s *Screen, p Params) { s.scrollDown(p.Amt(0)) },
 	ansi.NEL: func(s *Screen, p Params) { s.Col = 0; s.index() },
 	ansi.RI: func(s *Screen, p Params) {
-		if s.Row <= 0 {
+		if top, _ := s.region(); s.Row == top {
 			s.scrollDown(1)
-		} else {
+		} else if s.Row > 0 {
 			s.Row--
 		}
 	},
 	// LF (Index) moves down one line, scrolling at the bottom.  Unlike NEL it
 	// does not change the column.
 	ansi.LF: func(s *Screen, p Params) { s.index() },
+
+	// DECSTBM (which the ansi package has no name for) sets the scrolling region.
+	// The private form, CSI ? r, restores modes and is ignored.
+	"\x1b[r": func(s *Screen, p Params) {
+		if !strings.HasPrefix(p.Str(0), "?") {
+			s.setRegion(p.Int(0), p.Int(1))
+		}
+	},
 
 	// Insert/delete lines at the cursor row.  Per DEC behavior the cursor is
 	// moved to the left margin (column 0).

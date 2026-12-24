@@ -1151,3 +1151,41 @@ func TestClampCol(t *testing.T) {
 		}
 	}
 }
+
+// Lines scroll, and are inserted and deleted, only inside the region that
+// DECSTBM sets.
+func TestScrollRegion(t *testing.T) {
+	const page = "\x1b[r\x1b[2J\x1b[1;1Ha\r\nb\r\nc\r\nd\r\ne"
+	cases := []struct {
+		name, in, want string
+		row            int // of the cursor afterwards
+	}{
+		{"set homes the cursor", "\x1b[2;4r", "abcde", 0},
+		{"line feed at the bottom", "\x1b[2;4r\x1b[4;1H\n", "acd e", 3},
+		{"line feed above the region", "\x1b[2;4r\n", "abcde", 1},
+		{"line feed below the region", "\x1b[2;4r\x1b[5;1H\n", "abcde", 4},
+		{"reverse index at the top", "\x1b[2;4r\x1b[2;1H\x1bM", "a bce", 1},
+		{"reverse index above the region", "\x1b[2;4r\x1bM", "abcde", 0},
+		{"scroll up", "\x1b[2;4r\x1b[2S", "ad  e", 0},
+		{"scroll down", "\x1b[2;4r\x1b[1T", "a bce", 0},
+		{"delete lines", "\x1b[2;4r\x1b[3;1H\x1b[1M", "abd e", 2},
+		{"insert lines", "\x1b[2;4r\x1b[3;1H\x1b[1L", "ab ce", 2},
+		{"insert more lines than fit", "\x1b[2;4r\x1b[3;1H\x1b[9L", "ab  e", 2},
+		{"insert outside", "\x1b[2;4r\x1b[1L", "abcde", 0},
+		{"reset", "\x1b[2;4r\x1b[r\x1b[1M", "bcde ", 0},
+		{"one row is no region", "\x1b[2;4r\x1b[3;3r\x1b[1S", "acd e", 0},
+	}
+	for _, c := range cases {
+		tm := New(5, 10)
+		if _, err := tm.Write([]byte(page + c.in)); err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		for _, l := range tm.Current.Lines {
+			got += l[0].Value
+		}
+		if got != c.want || tm.Current.Row != c.row {
+			t.Errorf("%s: rows %q, cursor on row %d; want %q, row %d", c.name, got, tm.Current.Row, c.want, c.row)
+		}
+	}
+}
